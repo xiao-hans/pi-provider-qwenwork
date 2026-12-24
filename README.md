@@ -1,39 +1,30 @@
-# pi-provider-qwenwork
+<h1 align="center">Pi Provider QwenWork</h1>
 
-让 [Pi 编码代理](https://github.com/earendil-works/pi)（`@earendil-works/pi-coding-agent`）把**千问办公（QwenWorkCN）桌面 App** 当作一个模型 Provider——零配置、无需 API Key，直接复用你已经登录的 App 账号与积分。
+<p align="center">在 Pi 编码代理中使用已登录的千问办公模型。</p>
 
-本扩展是 DSH 插件 [`dsh-qwen-connect`](https://github.com/xiao-hans/dsh-qwen-connect)（Gitee 镜像 <https://gitee.com/han-xiaos-whisper/dsh-qwen-connect>）的姊妹项目：二者共用同一套**零外部依赖**的推理链（凭据解密 + 官方同源 WASM 签名 + 本地 OpenAI 兼容网关），只是宿主从 DSH 换成了 Pi。
+<p align="center">Windows · Pi Provider · 本地环回网关</p>
 
-> **来源说明**：`lib/` 与 `research/` 下的推理链代码 vendored 自
-> [gaoqiaoliangjie666/dsh-qwen-connect](https://github.com/gaoqiaoliangjie666/dsh-qwen-connect)
-> 的衍生版（含企业 VPC 支持），原始协议逆向 / WASM 签名成果归属上游作者，MIT 许可。
-> 本仓库提供 Pi 扩展入口（`index.js`）及流收尾的宿主兼容适配；
-> 凭据、WASM 签名与上游推理协议沿用共享实现。
+---
 
-## 工作原理
+## 项目介绍
 
-```
-Pi ──(openai-completions)──▶ 本地环回 127.0.0.1:<随机端口>/v1/chat/completions   [lib/chat-shim.js]
-                                    │  Bearer 共享密钥 + 环回校验
-                                    ▼
-                        官方同源 WASM 签名（research/wasm.bin，Cosy-* 头）   [lib/signer-session.js]
-                                    │
-                                    ▼
-              千问办公上游 agent_chat_generation（公有云 或 企业 VPC 网关）
-```
+Pi Provider QwenWork 为 [Pi 编码代理](https://github.com/earendil-works/pi) 注册 QwenWork 模型提供方，使用本人已登录的千问办公桌面账号。扩展通过本机环回兼容接口提供对话、流式响应和工具调用能力。
 
-1. **读登录态**：`lib/credentials.js` 从 `%APPDATA%\QwenWorkCN` 用 Windows DPAPI + AES-256-GCM 解出桌面 App 的 `auth-v2.dat`（token / refreshToken / user / loginDeviceId）。token 过期时自动走 `deviceToken/refresh` 轮换并原子回写。
-2. **签名**：`lib/signer-session.js` 用从官方 `@qoder-ai/qoder-agent-sdk` 提取的 `wasm.bin` 生成 `Authorization: Bearer COSY.*` 与全套 `Cosy-*` 头——与 App 自身走的算法字节级同源。
-3. **网关**：`lib/chat-shim.js` 在 127.0.0.1 随机端口提供 OpenAI `/v1/chat/completions`，把请求翻译成上游 SSE 推理接口，再把响应翻译回 OpenAI 格式（含思维链 `reasoning_content`、工具调用、图片输入）。
-4. **注册**：`index.js` 在扩展工厂内 `await startChatShim()` 起好本地端点，再 `pi.registerProvider('qwenwork', …)`，把共享密钥当作 API Key 喂回 Pi。
+## 核心功能
 
-## 前置条件
+- 安装后自动注册 qwenwork Provider，复用本人已有的桌面登录态。
+- 支持已声明的 Flash、Pro 和 Max 等模型档位，实际可用性取决于账户及上游。
+- 支持流式响应、工具调用、图片输入及思考内容。
+- 支持企业 VPC 账号；注意下文 TLS 限制。
+- 本地网关限定环回，错误收尾和脱敏诊断帮助定位长回合停滞。
+
+## 使用前准备
 
 - **Windows**（凭据解密依赖 DPAPI）。
 - 已安装并**已登录**千问办公桌面客户端（QwenWorkCN）。扩展不弹窗登录，只读取 App 已有的登录态。
 - Node `^22.19.0 || >=24.0.0`（Pi 自身要求）。
 
-## 安装
+## 快速开始
 
 ### 从 npm 装（推荐）
 
@@ -86,16 +77,9 @@ pi --model qwenwork/pro
 
 若你的账号属于企业 VPC 版（凭据 JWT 的 `iss` 形如 `https://<tenant>.vpc.qwenwork.cn/...`），`lib/endpoint.js` 会自动把签名端点派生到租户网关，无需任何配置。VPC 网关常用企业自签证书，因此此时会一次性设置 `NODE_TLS_REJECT_UNAUTHORIZED=0`——这与千问办公 App 自身的运行方式一致（见其 `main.log`），仅在 VPC 租户下触发，公有云账号不受影响。
 
-## 与 DSH 插件的差异
+## 工作原理
 
-| 能力 | DSH 插件 `dsh-qwen-connect` | 本 Pi 扩展 |
-|---|---|---|
-| 模型 Provider（对话/工具/图片/思维链） | ✅ | ✅ |
-| 输入框实时积分读数 | ✅（DSH 插槽） | ❌（Pi 无对应 UI 位） |
-| 设置页账号卡片 | ✅ | ❌ |
-| 宿主 | DeepSeek Harness | Pi 编码代理 |
-
-积分请在千问办公 App 或 DSH 里查看；本扩展专注「让 Pi 能用千问办公的模型」。
+Pi 通过本机环回的 OpenAI 兼容接口连接 QwenWork。扩展将本机已授权的账号和上游会话交给适配层，转换请求与流式响应，再注册为 Pi 的模型 Provider。凭据处理、会话及网络适配在 `lib/` 内实现，`index.js` 为宿主入口。
 
 ## 安全边界
 
@@ -103,7 +87,7 @@ pi --model qwenwork/pro
 - 凭据只在内存中传递；`describeCredentials()` 输出掩码摘要。
 - 扩展不向千问办公上游之外的任何地址发起请求。
 
-## 流收尾语义（为什么回合不会「突然不动」）
+## 流式响应与异常处理
 
 长时间任务里最容易出现的症状是：模型忽然没了输出、界面一直转、又没有任何报错。
 根因通常不在模型，而在代理把「异常结束」说成了「正常结束」。本插件的 shim 按下面五条收尾：
@@ -130,9 +114,7 @@ HTTP 假上游验证部分思考后的空闲超时、正常完成与用量、客
 ## 流停滞诊断
 
 诊断事件追加到系统临时目录的 `pi-qwenwork-trace.log`（JSONL，2MB 上限）。
-姊妹包 dsh-qwen-connect 固定写自己的 `dsh-qwen-connect-trace.log`：两边共用
-一个文件时，DSH 的活跃流量会在几十分钟内把本侧的事故记录轮转出上限。
-单测必须用 `QWEN_CONNECT_TRACE_PATH` 把写入重定向到项目内临时目录
+每个插件使用独立诊断文件，避免不同宿主的日志相互覆盖。
 （`test/unit/trace-sandbox.mjs` 已统一处理），否则故障注入的伪数据会混进
 真实排障日志。
 每条事件包含 `source: "pi-provider-qwenwork"`、进程 `pid` 和单次请求的 `requestId`；
@@ -156,11 +138,7 @@ Pi 会话中保存的响应 ID 为 `chatcmpl-<requestId>`，可直接关联日�
 
 ### 每个请求都必须留下一条终止记录
 
-姊妹包 dsh-qwen-connect 在 2026-10-30 的 502 风暴里遇到 33 条只有 `request-in`、
-之后一行都没有的请求，事后无法归因：部分提前返回分支只回错误不写日志，
-`res.on('close')` 过去要到 SSE 阶段才注册，`readBody()` 在客户端写完半截就断开时
-既不 `end` 也不 `error` 而直接悬挂。本包保持与 `dsh-qwen-connect/lib/chat-shim.js`
-字节一致（仅注释里的宿主名差异）：每个请求恰好一条终止记录——`reject`（带
+每个请求记录一个明确的终止状态：`reject`（带
 `reason`：`method` / `loopback` / `auth` / `body-too-large` / `body-read-failed` /
 `invalid-json` / `no-messages` / `no-user-message` / `signer-session`）、`upstream-fail` /
 `upstream-rejected` / `stream-end`，或 `request-end`（带 `stage` 与 `ended` 标志，
@@ -176,6 +154,12 @@ Pi 会话中保存的响应 ID 为 `chatcmpl-<requestId>`，可直接关联日�
 - **思考链无法关闭**：QwenWork 网关服务端强制思考，实测对 `enable_thinking:false`、`chat_template_kwargs.enable_thinking:false`、`reasoning_effort:"none"` 等客户端字段全部无视（research/buddy2api-probes/probe-disable-thinking.mjs 五变体对照）。宿主设 thinking="off" 只是不请求思考，并不能关掉它。下游应从 thinking 块恢复正文（pi-hermes-memory 已内置该兜底）。
 - 千问办公 App 大版本升级偶发改变请求契约（历史上 1.0.6→1.2.0 曾因缺 `business` 字段恒定 503）。本扩展的签名逻辑随 `dsh-qwen-connect` 维护，若失效请回溯其排查手册。
 
-## 许可
+## License
 
 MIT。`research/wasm.bin` 提取自官方 `@qoder-ai/qoder-agent-sdk`，版权归其原作者；本仓库仅为互操作目的复用。
+
+> **来源说明**：`lib/` 与 `research/` 下的推理链代码 vendored 自
+> [gaoqiaoliangjie666/dsh-qwen-connect](https://github.com/gaoqiaoliangjie666/dsh-qwen-connect)
+> 的衍生版（含企业 VPC 支持），原始协议逆向 / WASM 签名成果归属上游作者，MIT 许可。
+> 本仓库提供 Pi 扩展入口（`index.js`）及流收尾的宿主兼容适配；
+> 凭据、WASM 签名与上游推理协议沿用共享实现。
