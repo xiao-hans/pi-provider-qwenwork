@@ -143,10 +143,10 @@ test('a body without any user message is reported as a traced rejection', { time
 test('an oversize body is reported as body-too-large', { timeout: 20000 }, async (t) => {
   const shim = await startShim(t);
   const before = (await readTrace()).length;
-  // 8MiB 上限之上留足余量：JSON 本身合法，唯一问题是体积。
+  // 24MiB (DEFAULT_MAX_BODY_BYTES) 上限之上留足余量：JSON 本身合法，唯一问题是体积。
   const huge = JSON.stringify({
     model: 'qwen3.8-flash',
-    messages: [{ role: 'user', content: 'x'.repeat(9 * 1024 * 1024) }],
+    messages: [{ role: 'user', content: 'x'.repeat(25 * 1024 * 1024) }],
   });
   const response = await post(shim, huge);
   assert.equal(response.status, 413);

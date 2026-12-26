@@ -47,6 +47,7 @@
     "test": "node --test test/unit/*.test.mjs",
     "check": "node --check index.js",
     "prepack": "npm run check",
-    "pack:dry": "npm pack --dry-run"
+    "pack:dry": "npm pack --dry-run",
+    "check:contract": "node tools/check-upstream-contract.mjs"
   }
 }

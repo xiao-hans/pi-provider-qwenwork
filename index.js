@@ -111,14 +111,28 @@ async function loadShimFor(pi, reg) {
     });
 
     // 模型宣告下一步后直接 stop（见 lib/stall-guard.js）：收工前补一条可见的续跑提示。
+    // 硬性护栏（对齐 dsh-qwen-connect）：非 completed 收尾后锁定 autoContinueDisarmed，
+    // 直到下一条真实用户输入才解锁；若已有待处理用户输入或信号已中止，则直接让位。
     let autoContinues = 0;
+    let autoContinueDisarmed = false;
     pi.on('input', () => {
       autoContinues = 0;
+      autoContinueDisarmed = false;
       return { action: 'continue' };
     });
     pi.on('agent_before_settle', (event) => {
-      if (event.continue || autoContinues >= MAX_AUTO_CONTINUES) return undefined;
-      if (event.outcome !== 'completed' || !endedWithAbandonedStep(event.context.llmMessages)) return undefined;
+      if (event?.outcome && event.outcome !== 'completed') {
+        autoContinueDisarmed = true;
+        return undefined;
+      }
+      if (event?.signal?.aborted || event?.hasPendingInput === true) return undefined;
+      if (autoContinueDisarmed || event?.continue || autoContinues >= MAX_AUTO_CONTINUES) return undefined;
+      const last = event?.context?.llmMessages?.at(-1);
+      if (last?.interrupted === true) {
+        autoContinueDisarmed = true;
+        return undefined;
+      }
+      if (!endedWithAbandonedStep(event.context.llmMessages)) return undefined;
       autoContinues += 1;
       return {
         entries: [

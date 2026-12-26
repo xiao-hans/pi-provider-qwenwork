@@ -75,7 +75,7 @@ pi --model qwenwork/pro
 
 ## 企业 VPC 租户
 
-若你的账号属于企业 VPC 版（凭据 JWT 的 `iss` 形如 `https://<tenant>.vpc.qwenwork.cn/...`），`lib/endpoint.js` 会自动把签名端点派生到租户网关，无需任何配置。VPC 网关常用企业自签证书，因此此时会一次性设置 `NODE_TLS_REJECT_UNAUTHORIZED=0`——这与千问办公 App 自身的运行方式一致（见其 `main.log`），仅在 VPC 租户下触发，公有云账号不受影响。
+若你的账号属于企业 VPC 版（凭据 JWT 的 `iss` 形如 `https://<tenant>.vpc.qwenwork.cn/...`），`lib/endpoint.js` 会自动把签名端点派生到租户网关，无需任何配置。TLS 证书放行仅作用于该 VPC 网关请求跳（不再修改 `NODE_TLS_REJECT_UNAUTHORIZED`），进程内其余 HTTPS 连接仍保持严格证书校验。如需使用企业私有 CA 根证书，可设置 `QWEN_VPC_CA_CERT=/path/to/ca.pem`（校验失败直接报错，不会静默降级）。
 
 ## 工作原理
 
@@ -146,6 +146,17 @@ Pi 会话中保存的响应 ID 为 `chatcmpl-<requestId>`，可直接关联日�
 
 回归测试：`npm test`（含 `test/unit/chat-shim-request-observability.test.mjs`，其中
 一个用例只写半截 JSON 就拆掉 socket，验证它不再悬挂且一定留下可读的终止记录）。
+
+## 环境变量
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `QWEN_VPC_CA_CERT` | 未设置 | 企业 VPC 自定义 CA 根证书（PEM）路径；严格校验，读取或解析失败直接报错 |
+| `QWEN_VPC_INSECURE_TLS` | 未设置 | 设为 `1` 时，允许对非默认公有云网关的自定义 HTTPS origin 跳过证书校验 |
+| `QWEN_CONNECT_CRED_CACHE` | 启用 | 设为 `0` 时关闭进程内凭据指纹缓存（每次请求重新解密） |
+| `QWEN_CONNECT_CRED_INLINE` | worker 线程 | 设为 `1` 时禁用 DPAPI worker 线程，强制同步 inline 解密 |
+| `QWEN_CONNECT_TRACE_MODE` | `async` | 设为 `legacy` 时回退同步写盘模式（异步环形缓冲回滚开关） |
+| `QWEN_CONNECT_TRACE_PATH` | 临时目录 `pi-qwenwork-trace.log` | 覆盖诊断日志输出路径（单测必须重定向） |
 
 ## 已知边界
 
